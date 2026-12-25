@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ご予約｜Ananta DEMO</title>
+<script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<style>
+:root{--bg:#f7f2e8;--card:#fff;--navy:#1c2a4a;--gold:#b08d48;--sub:#6b6457;--line:#e6dccb;--soft:#efe6d3}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--navy);font-family:"Hiragino Sans","ヒラギノ角ゴシック",sans-serif;font-size:16px;line-height:1.7;letter-spacing:.02em}
+header{padding:22px 20px 10px;text-align:center}
+header .brand{font-family:"Hiragino Mincho ProN","ヒラギノ明朝 ProN",serif;font-size:13px;color:var(--gold);letter-spacing:.2em}
+header h1{font-family:"Hiragino Mincho ProN","ヒラギノ明朝 ProN",serif;font-weight:600;font-size:22px;margin:4px 0 0}
+main{padding:8px 16px 40px;max-width:520px;margin:0 auto}
+.tabs{display:flex;gap:6px;margin:6px 0 16px}
+.tabs button{flex:1;border:1px solid var(--line);background:#fff;color:var(--sub);border-radius:999px;padding:9px 4px;font-size:14px}
+.tabs button.on{background:var(--navy);border-color:var(--navy);color:#fff}
+.step{font-size:13px;color:var(--gold);letter-spacing:.1em;margin:18px 0 8px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:10px}
+button.item{display:block;width:100%;text-align:left;background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:10px;color:var(--navy);font-size:16px}
+button.item:disabled{opacity:.45}
+button.item.sel{border:2px solid var(--gold);padding:13px 15px;background:#fffaf0}
+.item .t{font-weight:600}
+.item .m{font-size:14px;color:var(--sub)}
+.badge{float:right;font-size:13px;padding:2px 10px;border-radius:999px;background:var(--soft);color:var(--navy)}
+.badge.full{background:#eee;color:#999}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.grid button{border:1px solid var(--line);background:#fff;border-radius:10px;padding:10px 0;font-size:15px;color:var(--navy)}
+.grid button.sel{background:var(--navy);color:#fff;border-color:var(--navy)}
+.grid button:disabled{opacity:.35}
+.days{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px}
+.days button{flex:0 0 62px;border:1px solid var(--line);background:#fff;border-radius:12px;padding:8px 0;color:var(--navy);font-size:14px;line-height:1.4}
+.days button b{display:block;font-size:18px}
+.days button.sel{background:var(--navy);color:#fff;border-color:var(--navy)}
+.days button:disabled{opacity:.35}
+label{display:block;font-size:14px;color:var(--sub);margin:12px 0 6px}
+input,select{width:100%;font-size:16px;padding:12px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--navy)}
+.go{display:block;width:100%;margin-top:18px;background:var(--gold);color:#fff;border:0;border-radius:999px;padding:15px;font-size:17px;font-weight:600}
+.go:disabled{opacity:.4}
+.ghost{display:block;width:100%;margin-top:10px;background:none;border:1px solid var(--line);border-radius:999px;padding:12px;font-size:15px;color:var(--sub)}
+.sum dt{font-size:13px;color:var(--sub)}
+.sum dd{margin:0 0 8px;font-weight:600}
+.note{font-size:13px;color:var(--sub);text-align:center;margin-top:14px}
+.done{text-align:center;padding:20px 8px}
+.done h2{font-family:"Hiragino Mincho ProN",serif;font-weight:600;font-size:22px;margin:6px 0 12px}
+.empty{color:var(--sub);text-align:center;padding:24px 0}
+.demo{display:inline-block;font-size:11px;border:1px solid var(--gold);color:var(--gold);border-radius:4px;padding:0 6px;margin-left:6px;vertical-align:middle}
+</style>
+</head>
+<body>
+<header><div class="brand">Ananta<span class="demo">DEMO</span></div><h1 id="ttl">ご予約</h1></header>
+<main>
+  <div class="tabs">
+    <button data-m="class">クラス予約</button>
+    <button data-m="private">プライベート予約</button>
+    <button data-m="mine">予約の確認</button>
+  </div>
+  <div id="view"><p class="empty">読み込んでいます…</p></div>
+</main>
+<script>
+const LIFF_ID = "2013423956-i6bDFg6i";
+// 予約の仕組み（Apps Script）のURLは、LIFFのエンドポイントURLの ?api= で渡す（置き場所を出し直さずに変えられる）
+const API = new URLSearchParams(location.search).get("api") || "";
+const yen = n => Number(n).toLocaleString('ja-JP') + '円';
+const md = d => { const p = d.split('-'); return Number(p[1]) + '/' + Number(p[2]); };
+const $v = document.getElementById('view');
+let me = { userId: '', displayName: '' }, inClient = false, mode = 'class', st = {};
+
+async function get(q){ const r = await fetch(API + '?' + new URLSearchParams(q)); return r.json(); }
+async function post(o){ const r = await fetch(API, { method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: JSON.stringify(o) }); return r.json(); }
+function esc(s){ return String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+
+function setMode(m){
+  mode = m; st = {};
+  document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.m === m));
+  document.getElementById('ttl').textContent = { class:'クラス予約', private:'プライベート予約', mine:'予約の確認' }[m];
+  ({ class: viewClass, private: viewPrivate, mine: viewMine })[m]();
+}
+document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => setMode(b.dataset.m));
+
+function formHtml(people){
+  return `<div class="step">お客様の情報</div><div class="card">
+    <label>お名前</label><input id="nm" value="${esc(st.name || me.displayName || '')}" autocomplete="name">
+    ${people ? `<label>人数</label><select id="pp">${[1,2,3,4].map(n => `<option ${n==(st.people||1)?'selected':''}>${n}</option>`).join('')}</select>` : ''}
+  </div>`;
+}
+function readForm(){ st.name = (document.getElementById('nm')||{}).value || ''; const pp = document.getElementById('pp'); if (pp) st.people = Number(pp.value); }
+
+// ---- クラス ----
+async function viewClass(){
+  $v.innerHTML = '<p class="empty">読み込んでいます…</p>';
+  const r = await get({ a:'classes' });
+  st.list = r.classes || [];
+  drawClass();
+}
+function drawClass(){
+  if (!st.list.length){ $v.innerHTML = '<p class="empty">いま予約できるクラスはありません。</p>'; return; }
+  let h = '<div class="step">クラスを選ぶ</div>';
+  st.list.forEach((c,i) => {
+    const sel = st.pick === i ? ' sel' : '';
+    h += `<button class="item${sel}" data-i="${i}" ${c.open?'':'disabled'}>
+      <span class="badge ${c.left?'':'full'}">${c.left ? '残り'+c.left+'席' : '満席'}</span>
+      <div class="t">${md(c.date)}（${c.dow}）${c.start}〜${c.end}</div>
+      <div class="m">${esc(c.name)}　${yen(c.price)}</div></button>`;
+  });
+  if (st.pick != null) h += formHtml(true) + `<button class="go" id="next">内容を確認する</button>`;
+  $v.innerHTML = h;
+  $v.querySelectorAll('.item').forEach(b => b.onclick = () => { readForm(); st.pick = Number(b.dataset.i); drawClass(); document.getElementById('nm').scrollIntoView({behavior:'smooth', block:'center'}); });
+  const n = document.getElementById('next'); if (n) n.onclick = () => { readForm(); if (!st.name.trim()) return alert('お名前を入力してください。'); confirmView(); };
+}
+
+// ---- プライベート ----
+async function viewPrivate(){
+  $v.innerHTML = '<p class="empty">読み込んでいます…</p>';
+  const r = await get({ a:'menus' });
+  st.menus = r.menus || []; st.days = r.days || [];
+  drawPrivate();
+}
+async function drawPrivate(){
+  let h = '<div class="step">メニューを選ぶ</div>';
+  st.menus.forEach((m,i) => h += `<button class="item${st.menu===i?' sel':''}" data-menu="${i}"><div class="t">${esc(m.name)}</div><div class="m">${m.min}分　${yen(m.price)}</div></button>`);
+  if (st.menu != null){
+    h += '<div class="step">日にちを選ぶ</div><div class="days">';
+    st.days.forEach(d => h += `<button data-day="${d.date}" class="${st.date===d.date?'sel':''}" ${d.open?'':'disabled'}>${d.dow}<b>${md(d.date)}</b></button>`);
+    h += '</div>';
+  }
+  if (st.date){
+    h += '<div class="step">時間を選ぶ</div>';
+    if (st.slots == null) h += '<p class="empty">空き時間を確認しています…</p>';
+    else if (!st.slots.length) h += '<p class="empty">この日は空きがありません。別の日をお選びください。</p>';
+    else h += '<div class="grid">' + st.slots.map(s => `<button data-slot="${s}" class="${st.start===s?'sel':''}">${s}</button>`).join('') + '</div>';
+  }
+  if (st.start) h += formHtml(false) + `<button class="go" id="next">内容を確認する</button>`;
+  $v.innerHTML = h;
+  $v.querySelectorAll('[data-menu]').forEach(b => b.onclick = () => { st.menu = Number(b.dataset.menu); st.date = null; st.start = null; drawPrivate(); });
+  $v.querySelectorAll('[data-day]').forEach(b => b.onclick = async () => { st.date = b.dataset.day; st.start = null; st.slots = null; drawPrivate(); const r = await get({ a:'slots', date: st.date, min: st.menus[st.menu].min }); st.slots = r.slots || []; drawPrivate(); });
+  $v.querySelectorAll('[data-slot]').forEach(b => b.onclick = () => { readForm(); st.start = b.dataset.slot; drawPrivate(); document.getElementById('nm').scrollIntoView({behavior:'smooth', block:'center'}); });
+  const n = document.getElementById('next'); if (n) n.onclick = () => { readForm(); if (!st.name.trim()) return alert('お名前を入力してください。'); confirmView(); };
+}
+
+// ---- 確認と予約 ----
+function confirmView(){
+  let title, date, time, price, people = 1;
+  if (mode === 'class'){ const c = st.list[st.pick]; title = c.name; date = `${md(c.date)}（${c.dow}）`; time = `${c.start}〜${c.end}`; people = st.people || 1; price = c.price * people; }
+  else { const m = st.menus[st.menu]; const d = st.days.find(x => x.date === st.date); title = m.name; date = `${md(st.date)}（${d.dow}）`; time = `${st.start}〜（${m.min}分）`; price = m.price; }
+  $v.innerHTML = `<div class="step">ご予約内容の確認</div><div class="card"><dl class="sum">
+    <dt>内容</dt><dd>${esc(title)}</dd><dt>日時</dt><dd>${date} ${time}</dd>
+    ${mode==='class' ? `<dt>人数</dt><dd>${people}名</dd>` : ''}
+    <dt>料金</dt><dd>${yen(price)}（当日お支払い）</dd><dt>お名前</dt><dd>${esc(st.name)}</dd>
+</dl></div>
+    <button class="go" id="ok">この内容で予約する</button><button class="ghost" id="back">戻る</button>
+    <p class="note">これはデモです。実際のご予約にはなりません。</p>`;
+  document.getElementById('back').onclick = () => mode === 'class' ? drawClass() : drawPrivate();
+  document.getElementById('ok').onclick = async (e) => {
+    e.target.disabled = true; e.target.textContent = '予約しています…';
+    const body = { a:'book', type: mode, name: st.name, userId: me.userId, lineName: me.displayName };
+    if (mode === 'class'){ const c = st.list[st.pick]; Object.assign(body, { date:c.date, start:c.start, people: st.people || 1 }); }
+    else Object.assign(body, { menu: st.menus[st.menu].name, date: st.date, start: st.start });
+    const r = await post(body);
+    if (!r.ok){ alert(r.msg || '予約できませんでした。'); mode === 'class' ? viewClass() : viewPrivate(); return; }
+    doneView(r.booking);
+  };
+}
+async function doneView(b){
+  const text = `【ご予約】\n${b.title}\n${md(b.date)}（${b.dow}）${b.start}〜${b.end}` + (b.people > 1 ? `\n${b.people}名` : '') + `\n料金：${yen(b.price)}\nお名前：${st.name}\n予約番号：${b.no}`;
+  $v.innerHTML = `<div class="done"><div class="brand" style="color:var(--gold)">THANK YOU</div><h2>ご予約を承りました</h2>
+    <div class="card" style="text-align:left;white-space:pre-line">${esc(text.replace('【ご予約】\n',''))}</div>
+    <p class="note">ご予約内容をLINEのトークにお送りしました。</p>
+    <button class="ghost" id="close">閉じる</button></div>`;
+  document.getElementById('close').onclick = () => inClient ? liff.closeWindow() : setMode(mode);
+  if (inClient){ try { await liff.sendMessages([{ type:'text', text }]); } catch(e){ console.log(e); } }
+}
+
+// ---- 予約の確認 ----
+async function viewMine(){
+  if (!me.userId){ $v.innerHTML = '<p class="empty">LINEアプリから開くと、ご予約を確認できます。</p>'; return; }
+  $v.innerHTML = '<p class="empty">読み込んでいます…</p>';
+  const r = await get({ a:'mine', userId: me.userId });
+  const list = r.list || [];
+  if (!list.length){ $v.innerHTML = '<p class="empty">これからのご予約はありません。</p>'; return; }
+  let h = '<div class="step">これからのご予約</div>';
+  list.forEach(b => h += `<div class="card"><div class="t" style="font-weight:600">${md(b.date)}（${b.dow}）${b.start}〜${b.end}</div>
+    <div class="m" style="color:var(--sub);font-size:14px">${esc(b.title)}${b.people>1?'　'+b.people+'名':''}　予約番号 ${b.no}</div>
+    <button class="ghost" data-no="${b.no}" data-t="${esc(b.title)}" data-d="${md(b.date)}（${b.dow}）${b.start}">このご予約を取り消す</button></div>`);
+  $v.innerHTML = h;
+  $v.querySelectorAll('[data-no]').forEach(btn => btn.onclick = async () => {
+    if (!confirm('このご予約を取り消しますか？')) return;
+    const r = await post({ a:'cancel', userId: me.userId, no: btn.dataset.no });
+    if (!r.ok) return alert(r.msg);
+    if (inClient){ try { await liff.sendMessages([{ type:'text', text:`【取り消し】\n${btn.dataset.t}\n${btn.dataset.d}\n予約番号：${btn.dataset.no}` }]); } catch(e){} }
+    viewMine();
+  });
+}
+
+(async () => {
+  try {
+    await liff.init({ liffId: LIFF_ID });
+    inClient = liff.isInClient();
+    if (liff.isLoggedIn()) me = await liff.getProfile();
+  } catch(e){ console.log(e); }
+  const q = new URLSearchParams(location.search);
+  let m = q.get('mode');
+  if (!m && q.get('liff.state')) m = new URLSearchParams(q.get('liff.state').split('?')[1] || '').get('mode');
+  setMode(['class','private','mine'].includes(m) ? m : 'class');
+})();
+</script>
+</body>
+</html>
